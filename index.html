@@ -20,6 +20,7 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;overscroll-b
 .leaflet-control-attribution a{color:var(--sub)!important}
 .leaflet-tooltip{background:rgba(14,16,24,.92);color:var(--txt);border:1px solid var(--line);font-weight:700}
 .leaflet-tooltip:before{display:none}
+.ty{font-size:26px;line-height:26px;text-align:center;filter:drop-shadow(0 0 6px #22d3ee)}
 #panel{position:absolute;top:14px;left:14px;z-index:1000;width:330px;max-width:calc(100vw - 28px);max-height:calc(100% - 28px);display:flex;flex-direction:column;background:var(--glass);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.6);overflow:hidden}
 #grip{display:none;padding:8px 0 2px;cursor:grab;touch-action:none}
 #grip i{display:block;width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.28);margin:0 auto}
@@ -55,6 +56,14 @@ button.on{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.5);color
 .note{font-size:12px;margin-top:10px;color:var(--sub);line-height:1.5}
 .note.alert{color:var(--amb);background:rgba(255,176,32,.1);padding:8px 10px;border-radius:8px}
 .msg{padding:26px 14px;font-size:13px;color:var(--sub);text-align:center;line-height:1.7}
+.wx{padding:10px 14px;border-top:1px solid var(--line);font-size:12px;line-height:1.7;max-height:34%;overflow-y:auto;flex:none}
+.wx[hidden]{display:none}
+.wx h4{margin:6px 0 2px;font-size:11px;color:var(--sub);letter-spacing:.06em}
+.wx h4:first-child{margin-top:0}
+.wx .r{padding:2px 0}
+.wx .lv{display:inline-block;font-size:10px;font-weight:900;padding:1px 6px;border-radius:5px;color:#fff;margin-right:6px}
+.wx .lv5{background:#a855f7}.wx .lv4{background:#ff3b6b}
+.wx a{color:var(--acc)}
 .hist{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-top:1px solid var(--line);padding:6px}
 .hist::-webkit-scrollbar{width:6px}.hist::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:3px}
 .item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;cursor:pointer;transition:.15s;min-height:48px}
@@ -65,7 +74,7 @@ button.on{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.5);color
 .itime{flex:none;font-size:11px;color:var(--sub);font-family:ui-monospace,monospace}
 .legend{display:flex;gap:3px;padding:8px 14px 12px;border-top:1px solid var(--line)}
 .legend span{flex:1;text-align:center;font-size:9px;font-weight:900;color:#000;padding:3px 0;border-radius:5px}
-#panel.min .main,#panel.min .hist,#panel.min .legend,#panel.min .tools{display:none}
+#panel.min .main,#panel.min .hist,#panel.min .legend,#panel.min .tools,#panel.min .wx{display:none}
 .pulse{animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 
@@ -76,6 +85,7 @@ button.on{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.5);color
 #kmoni .kh b{flex:1}
 #kmoni .kh a{color:var(--acc);font-size:11px}
 #kmoni .kh button{min-height:28px;padding:2px 9px}
+#kmoni .kn{font-size:10px;color:var(--sub);padding:0 10px 5px}
 #kframe{flex:1;border:0;background:#fff}
 
 @media(max-width:600px){
@@ -97,8 +107,9 @@ button.on{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.5);color
 <body>
 <div id="map"></div>
 <div id="kmoni" hidden>
- <div class="kh"><b>強震モニタ(防災科研)</b><a href="https://www.kmoni.bosai.go.jp/" target="_blank" rel="noopener">別タブで開く</a><button id="kmoniX">✕</button></div>
- <iframe id="kframe" title="強震モニタ" referrerpolicy="no-referrer"></iframe>
+ <div class="kh"><b>リアルタイム震度(Yahoo!)</b><a href="https://typhoon.yahoo.co.jp/weather/jp/earthquake/kyoshin/" target="_blank" rel="noopener">別タブで開く</a><button id="kmoniX">✕</button></div>
+ <div class="kn">表示されない場合は「別タブで開く」から見てください</div>
+ <iframe id="kframe" title="リアルタイム震度" referrerpolicy="no-referrer"></iframe>
 </div>
 <div id="panel">
  <div id="grip"><i></i></div>
@@ -114,9 +125,11 @@ button.on{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.5);color
   <button id="btnJapan">全国</button>
   <button id="btnReload">更新</button>
   <button id="btnArea" class="on">震度塗り</button>
-  <button id="btnKmoni">強震モニタ</button>
+  <button id="btnWx">気象</button>
+  <button id="btnKmoni">リアルタイム震度</button>
  </div>
  <div class="main" id="main"><div class="msg">地震情報を取得しています…</div></div>
+ <div class="wx" id="wx" hidden></div>
  <div class="hist" id="hist"></div>
  <div class="legend" id="legend"></div>
 </div>
@@ -126,10 +139,16 @@ button.on{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.5);color
 'use strict';
 const API_HISTORY = 'https://api.p2pquake.net/v2/history?codes=551&codes=556&limit=';
 const API_WS      = 'wss://api.p2pquake.net/v2/ws';
+const GEO_URLS = [
+  'https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson',
+  'https://cdn.jsdelivr.net/gh/dataofjapan/land@master/japan.geojson'
+];
+const JMA = 'https://www.jma.go.jp/bosai/';
 const WAVE_SEC = 150, MAX_ITEMS = 30;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const isMobile = () => window.matchMedia('(max-width:600px)').matches;
+const norm = s => String(s||'').replace(/[都府県]$/, '');
 
 if (typeof L === 'undefined') {
   $('main').innerHTML = '<div class="msg">地図ライブラリ(Leaflet)を読み込めませんでした。<br>インターネット接続を確認して再読み込みしてください。</div>';
@@ -138,9 +157,11 @@ if (typeof L === 'undefined') {
 const map = L.map('map', {zoomControl:false, tap:true}).setView([37.5,137.5], isMobile() ? 4 : 5);
 L.control.zoom({position:'topright'}).addTo(map);
 L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/blank/{z}/{x}/{y}.png', {
-  maxZoom: 14, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a> / <a href="https://www.p2pquake.net/">P2P地震情報</a>'
+  maxZoom: 14, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a> / <a href="https://www.p2pquake.net/">P2P地震情報</a> / <a href="https://www.jma.go.jp/">気象庁</a>'
 }).addTo(map);
-const layer = L.layerGroup().addTo(map);
+map.createPane('areaPane').style.zIndex = 350;
+const layer = L.layerGroup().addTo(map);     /* 震源・波 */
+const wxLayer = L.layerGroup().addTo(map);   /* 台風 */
 
 let events = [], selected = null, follow = true, sound = false;
 let loaded = false, fetchFailed = false, wsOK = false, raf = 0, audio = null;
@@ -162,7 +183,7 @@ function rel(t){
   return s<60 ? s+'秒前' : s<3600 ? Math.floor(s/60)+'分前' : s<86400 ? Math.floor(s/3600)+'時間前' : Math.floor(s/86400)+'日前';
 }
 
-/* 最終更新 = データを受信した時刻。通信エラー時だけ警告を重ねる */
+/* 最終更新 = 最後にサーバーへ問い合わせて成功した時刻(新着が無くても進む) */
 let lastData = null;
 function renderUpd(errAt){
   const box = $('upd');
@@ -177,19 +198,46 @@ function prefMax(d){
   (d.points||[]).forEach(p => { if (p.pref && p.scale > (m[p.pref]||0)) m[p.pref] = p.scale; });
   return m;
 }
-/* [緯度, 経度, 半径m(省略時40km)] */
-const PREF = {北海道:[43,142.5,90000],青森県:[40.82,140.74],岩手県:[39.7,141.15],宮城県:[38.27,140.87],秋田県:[39.72,140.1],山形県:[38.24,140.36],福島県:[37.75,140.47],茨城県:[36.34,140.45],栃木県:[36.57,139.88],群馬県:[36.39,139.06],埼玉県:[35.86,139.65],千葉県:[35.6,140.12],東京都:[35.69,139.69],神奈川県:[35.45,139.64],新潟県:[37.9,139.02],富山県:[36.7,137.21],石川県:[36.59,136.63],福井県:[36.07,136.22],山梨県:[35.66,138.57],長野県:[36.65,138.18],岐阜県:[35.39,136.72],静岡県:[34.98,138.38],愛知県:[35.18,136.91],三重県:[34.73,136.51],滋賀県:[35,135.87],京都府:[35.02,135.76],大阪府:[34.69,135.52],兵庫県:[34.69,135.18],奈良県:[34.69,135.83],和歌山県:[34.23,135.17],鳥取県:[35.5,134.24],島根県:[35.47,133.05],岡山県:[34.66,133.93],広島県:[34.4,132.46],山口県:[34.19,131.47],徳島県:[34.07,134.56],香川県:[34.34,134.04],愛媛県:[33.84,132.77],高知県:[33.56,133.53],福岡県:[33.61,130.42],佐賀県:[33.25,130.3],長崎県:[32.74,129.87],熊本県:[32.79,130.74],大分県:[33.24,131.61],宮崎県:[31.91,131.42],鹿児島県:[31.56,130.56],沖縄県:[26.21,127.68]};
-let areaOn = true;
-function drawAreas(eq){
-  if (!areaOn || !eq.prefs) return;
-  const z = map.getZoom();
-  Object.keys(eq.prefs).forEach(k => {
-    const p = PREF[k], s = eq.prefs[k]; if (!p) return;
-    const mpp = 156543.03 * Math.cos(p[0] * Math.PI / 180) / Math.pow(2, z);   /* 1pxあたりのm */
-    const r = Math.max(14, (p[2] || 40000) / mpp);                              /* 最低14px、拡大すると県サイズに */
-    L.circleMarker([p[0], p[1]], {radius:r, color:shColor(s), weight:2, fillColor:shColor(s), fillOpacity:.5})
-      .bindTooltip(`${k} 震度${shText(s)}`).addTo(layer);
+
+/* ---- 都道府県ポリゴン(気象庁風の塗り分け) ---- */
+const PREFN = [null,'北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
+let areaOn = true, geoLayer = null, curPM = {}, wxOn = false, warn = {};
+function tipFor(nm){
+  let t = nm;
+  const s = curPM[norm(nm)];
+  if (s) t += ` 震度${shText(s)}`;
+  const w = warn[norm(nm)];
+  if (wxOn && w) t += ` ／ ${w.names.join('・')}`;
+  return t;
+}
+function restyleAreas(eq){
+  if (!geoLayer) return;
+  curPM = {};
+  if (areaOn && eq && !eq.eew && eq.prefs) Object.keys(eq.prefs).forEach(k => { curPM[norm(k)] = eq.prefs[k]; });
+  geoLayer.setStyle(f => {
+    const n = norm(f.properties.nam_ja), s = curPM[n], w = wxOn ? warn[n] : null;
+    const st = {color:'rgba(255,255,255,.28)', weight:.7, fillColor:'#000', fillOpacity:0, opacity:1};
+    if (s) { st.fillColor = shColor(s); st.fillOpacity = .82; st.color = '#07080d'; st.weight = 1; }
+    if (w) {
+      const c = w.lvl >= 5 ? '#a855f7' : '#ff3b6b';
+      st.color = c; st.weight = 3.5; st.dashArray = w.lvl >= 5 ? null : '6 4';
+      if (!s) { st.fillColor = c; st.fillOpacity = .22; }
+    }
+    return st;
   });
+  if (wxOn) geoLayer.eachLayer(l => { if (warn[norm(l.feature.properties.nam_ja)]) l.bringToFront(); });
+}
+async function loadGeo(){
+  for (const u of GEO_URLS) {
+    try {
+      const r = await fetch(u); if (!r.ok) throw 0;
+      const g = await r.json();
+      geoLayer = L.geoJSON(g, {pane:'areaPane', style:{weight:.7, color:'rgba(255,255,255,.28)', fillOpacity:0},
+        onEachFeature:(f, l) => l.bindTooltip(() => tipFor(f.properties.nam_ja), {sticky:true})}).addTo(map);
+      render(false);
+      return;
+    } catch(e) {}
+  }
 }
 
 function toEvent(d){
@@ -206,21 +254,48 @@ function toEvent(d){
   if (d.code === 556) {
     let exp = -1;
     (d.areas||[]).forEach(a => { const v = (a.scaleTo>0 && a.scaleTo<99) ? a.scaleTo : a.scaleFrom; if (v > exp) exp = v; });
-    return {key:'e'+((d.issue&&d.issue.eventId)||d.id), eew:true, time:parseTime(eq.originTime||eq.arrivalTime||d.time),
+    const ot = eq.originTime||eq.arrivalTime||d.time;
+    return {key:'e'+((d.issue&&d.issue.eventId)||(ot+'|'+(hy.name||''))), eew:true, time:parseTime(ot),
             name:hy.name||'震源不明', lat, lng, mag, depth, scale:-2, expected:exp, cancelled:!!d.cancelled, tsunami:''};
   }
   return null;
 }
 const isLive = e => e.eew && !e.cancelled && (Date.now()-e.time)/1000 < WAVE_SEC;
 
+/* ---- 重複対策: 同じ地震の複数報(震度速報→震源→各地の震度)を1件にまとめる ---- */
+const UNK = n => n === '震源調査中' || n === '震源不明';
+function sameQuake(a, b){
+  if (a.eew || b.eew) return false;
+  if (Math.abs(a.time - b.time) > 180000) return false;
+  return a.name === b.name || UNK(a.name) || UNK(b.name) || !a.lat || !b.lat;
+}
+function mergeEv(o, n){
+  const r = Object.assign({}, o);
+  if (!UNK(n.name)) r.name = n.name;
+  if (n.lat) { r.lat = n.lat; r.lng = n.lng; r.time = n.time; }
+  if (n.mag !== '-') r.mag = n.mag;
+  if (n.depth !== '-') r.depth = n.depth;
+  if (n.scale > 0) r.scale = n.scale;
+  r.tsunami = n.tsunami || o.tsunami;
+  r.prefs = Object.assign({}, o.prefs);
+  Object.keys(n.prefs||{}).forEach(k => { if (n.prefs[k] > (r.prefs[k]||0)) r.prefs[k] = n.prefs[k]; });
+  return r;
+}
+
 function ingest(arr, realtime, poll){
   let newest = null;
   arr.forEach(d => {
     const ev = toEvent(d); if (!ev) return;
-    const i = events.findIndex(x => x.key === ev.key);
+    let i = events.findIndex(x => x.key === ev.key);
+    if (i < 0 && !ev.eew) i = events.findIndex(x => sameQuake(x, ev));
     if (i < 0) { events.push(ev); if (realtime) newest = ev; }
-    else { events[i] = ev; if (realtime && !poll) newest = ev; }
+    else {
+      events[i] = ev.eew ? ev : mergeEv(events[i], ev);
+      if (realtime && !poll) newest = events[i];
+    }
   });
+  /* 震度情報が出たら、終わった緊急地震速報は一覧から外す */
+  events = events.filter(e => !e.eew || isLive(e) || !events.some(q => !q.eew && Math.abs(q.time - e.time) <= 120000));
   events.sort((a,b) => b.time - a.time);
   events = events.slice(0, MAX_ITEMS);
   loaded = true;
@@ -276,11 +351,11 @@ function focusOn(lat, lng){
 function drawMap(eq, moveMap){
   layer.clearLayers();
   if (raf) { cancelAnimationFrame(raf); raf = 0; }
-  drawAreas(eq);
+  restyleAreas(eq);
   if (!eq.lat) return;
   const live = isLive(eq);
   const svg = `<svg width="30" height="30" viewBox="0 0 24 24" stroke="#ff2d6f" stroke-width="4" stroke-linecap="round" style="filter:drop-shadow(0 0 6px #ff2d6f)" class="${live?'pulse':''}"><line x1="4" y1="4" x2="20" y2="20"/><line x1="20" y1="4" x2="4" y2="20"/></svg>`;
-  L.marker([eq.lat, eq.lng], {icon:L.divIcon({className:'', html:svg, iconSize:[30,30], iconAnchor:[15,15]}), interactive:false}).addTo(layer);
+  L.marker([eq.lat, eq.lng], {icon:L.divIcon({className:'', html:svg, iconSize:[30,30], iconAnchor:[15,15]}), interactive:false, zIndexOffset:1000}).addTo(layer);
   if (moveMap) focusOn(eq.lat, eq.lng);
   if (live) {
     const pw = L.circle([eq.lat, eq.lng], {radius:1, color:'#22d3ee', weight:2, fill:false, interactive:false}).addTo(layer);
@@ -299,9 +374,104 @@ function drawMap(eq, moveMap){
 function setStatus(){
   const s = $('status');
   if (wsOK) { s.className = 'status ok'; s.textContent = 'リアルタイム'; }
-  else if (loaded && !fetchFailed) { s.className = 'status warn'; s.textContent = '定期更新 3秒'; }
+  else if (loaded && !fetchFailed) { s.className = 'status warn'; s.textContent = '定期更新 5秒'; }
   else if (fetchFailed) { s.className = 'status err'; s.textContent = '通信エラー'; }
   else { s.className = 'status warn'; s.textContent = '接続中'; }
+}
+
+/* ================= 気象情報(台風・特別警報・高潮警報) ================= */
+const SPECIAL = {'32':'暴風雪特別警報','33':'大雨特別警報','35':'暴風特別警報','36':'大雪特別警報','37':'波浪特別警報','38':'高潮特別警報'};
+const LV4 = {'08':'高潮警報'};   /* 警戒レベル4相当 */
+let tyList = [], wxErr = '', wxLoadedAt = null, wxBusy = false;
+
+async function getJSON(u){
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+  try { const r = await fetch(u, {signal:ctl.signal, cache:'no-store'}); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(to); }
+}
+const numPair = c => Array.isArray(c) && c.length >= 2 && isFinite(c[0]) && isFinite(c[1]) ? [+c[0], +c[1]] : null;
+function posOf(o){
+  return numPair(o && o.position && o.position.deg) || numPair(o && o.position) ||
+         numPair(o && o.center && o.center.deg) || numPair(o && o.center) || null;
+}
+async function loadTyphoon(){
+  const list = await getJSON(JMA + 'typhoon/data/targetTc.json');
+  const out = [];
+  for (const t of (Array.isArray(list) ? list : [])) {
+    const id = t.tropicalCyclone || t.id || t.tropicalCycloneId; if (!id) continue;
+    const ty = {id, name:'', num:'', intensity:'', pressure:'', now:null, fc:[]};
+    try {
+      const sp = await getJSON(`${JMA}typhoon/data/${id}/specifications.json`);
+      (Array.isArray(sp) ? sp : []).forEach(o => {
+        if (o.typhoonNumber && !ty.num) ty.num = String(o.typhoonNumber).slice(-2).replace(/^0/, '');
+        if (o.name && (o.name.jp || o.name.ja) && !ty.name) ty.name = o.name.jp || o.name.ja;
+        const part = (o.part && (o.part.jp || o.part.ja)) || '';
+        const p = posOf(o); if (!p) return;
+        if (/実況|現在/.test(part) || (!ty.now && !/予報|予想/.test(part))) {
+          ty.now = p;
+          if (o.intensity && o.intensity.jp) ty.intensity = o.intensity.jp;
+          if (o.pressure != null) ty.pressure = o.pressure;
+        } else ty.fc.push(p);
+      });
+    } catch(e) {}
+    if (!ty.num && /\d{2}$/.test(id)) ty.num = String(+id.slice(-2));
+    out.push(ty);
+  }
+  return out;
+}
+async function loadWarn(){
+  const j = await getJSON(JMA + 'warning/data/warning/map.json');
+  const per = {};
+  (Array.isArray(j) ? j : [j]).forEach(rep => (rep.areaTypes||[]).forEach(t => (t.areas||[]).forEach(a => {
+    const pn = PREFN[parseInt(String(a.code).slice(0,2), 10)]; if (!pn) return;
+    (a.warnings||[]).forEach(w => {
+      if (w.status !== '発表' && w.status !== '継続') return;
+      const lvl = SPECIAL[w.code] ? 5 : LV4[w.code] ? 4 : 0; if (!lvl) return;
+      const nm = SPECIAL[w.code] || LV4[w.code];
+      const e = per[norm(pn)] || (per[norm(pn)] = {pref:pn, lvl:0, names:[]});
+      if (lvl > e.lvl) e.lvl = lvl;
+      if (!e.names.includes(nm)) e.names.push(nm);
+    });
+  })));
+  return per;
+}
+function drawTyphoon(){
+  wxLayer.clearLayers();
+  if (!wxOn) return;
+  tyList.forEach(t => {
+    if (t.now && t.fc.length) L.polyline([t.now, ...t.fc], {color:'#22d3ee', weight:2, dashArray:'6 6', interactive:false}).addTo(wxLayer);
+    t.fc.forEach(p => L.circleMarker(p, {radius:4, color:'#22d3ee', weight:2, fillColor:'#07080d', fillOpacity:1, interactive:false}).addTo(wxLayer));
+    if (t.now) L.marker(t.now, {icon:L.divIcon({className:'', html:'<div class="ty">🌀</div>', iconSize:[26,26], iconAnchor:[13,13]})})
+      .bindTooltip(`台風${t.num}号 ${t.name||''}`).addTo(wxLayer);
+  });
+}
+function renderWx(){
+  const box = $('wx');
+  box.hidden = !wxOn;
+  if (!wxOn) return;
+  let h = '<h4>台風</h4>';
+  if (wxErr && !wxLoadedAt) h += `<div class="r">取得できませんでした(${esc(wxErr)})。<a href="https://www.jma.go.jp/bosai/map.html#contents=typhoon" target="_blank" rel="noopener">気象庁で見る</a></div>`;
+  else if (!tyList.length) h += '<div class="r">現在、台風情報はありません</div>';
+  else h += tyList.map(t => `<div class="r">🌀 台風${esc(t.num)}号 ${esc(t.name)} ${esc(t.intensity)}${t.pressure!==''?` ${esc(t.pressure)}hPa`:''}</div>`).join('');
+  h += '<h4>特別警報・高潮警報(警戒レベル4相当以上)</h4>';
+  const arr = Object.values(warn).sort((a,b) => b.lvl - a.lvl);
+  if (wxErr && !wxLoadedAt) h += '<div class="r">取得できませんでした</div>';
+  else if (!arr.length) h += '<div class="r">現在、発表なし</div>';
+  else h += arr.map(w => `<div class="r"><span class="lv lv${w.lvl}">Lv${w.lvl}</span>${esc(w.pref)} ${esc(w.names.join('・'))}</div>`).join('');
+  if (wxLoadedAt) h += `<div class="r" style="color:var(--sub);font-size:10px">気象庁 ${hms(wxLoadedAt)} 取得</div>`;
+  box.innerHTML = h;
+}
+async function refreshWx(){
+  if (!wxOn || wxBusy) return;
+  wxBusy = true;
+  const [a, b] = await Promise.allSettled([loadTyphoon(), loadWarn()]);
+  if (a.status === 'fulfilled') tyList = a.value;
+  if (b.status === 'fulfilled') warn = b.value;
+  if (a.status === 'fulfilled' || b.status === 'fulfilled') { wxLoadedAt = new Date(); wxErr = ''; }
+  else wxErr = String((a.reason && a.reason.message) || 'ネットワーク/CORS');
+  wxBusy = false;
+  renderWx(); drawTyphoon();
+  restyleAreas(events.find(e => e.key === selected));
 }
 
 /* ---- 操作 ---- */
@@ -315,13 +485,18 @@ $('btnSound').onclick = function(){
   if (sound) { initAudio(); beep(); }
 };
 $('btnJapan').onclick = () => map.setView([37.5,137.5], isMobile() ? 4 : 5);
-$('btnReload').onclick = () => fetchHistory();
-map.on('zoomend', () => { if (areaOn && loaded) render(false); });
+$('btnReload').onclick = () => { fetchHistory(); refreshWx(); };
 $('btnArea').onclick = function(){ areaOn = !areaOn; this.classList.toggle('on', areaOn); render(false); };
+$('btnWx').onclick = function(){
+  wxOn = !wxOn; this.classList.toggle('on', wxOn);
+  renderWx(); drawTyphoon();
+  restyleAreas(events.find(e => e.key === selected));
+  if (wxOn) refreshWx();
+};
 $('btnKmoni').onclick = function(){
   const w = $('kmoni'), show = w.hidden;
   w.hidden = !show; this.classList.toggle('on', show);
-  if (show && !$('kframe').src) $('kframe').src = 'https://www.kmoni.bosai.go.jp/';
+  if (show && !$('kframe').src) $('kframe').src = 'https://typhoon.yahoo.co.jp/weather/jp/earthquake/kyoshin/';
 };
 $('kmoniX').onclick = () => { $('kmoni').hidden = true; $('btnKmoni').classList.remove('on'); };
 
@@ -376,12 +551,12 @@ async function fetchHistory(){
   fetching = true;
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
   try {
-    const r = await fetch(API_HISTORY + (loaded ? 10 : 30), {signal: ctl.signal});
+    const r = await fetch(API_HISTORY + (loaded ? 10 : 30), {signal: ctl.signal, cache:'no-store'});
     if (!r.ok) throw new Error(r.status);
     const json = await r.json();
     fetchFailed = false;
     ingest(json, loaded, true);
-    lastData = new Date();      /* データを受信できたら必ず更新 */
+    lastData = new Date();      /* 問い合わせに成功したら必ず更新 */
     renderUpd(null);
   } catch(e) {
     fetchFailed = true;
@@ -396,18 +571,18 @@ function connectWS(){
   try { ws = new WebSocket(API_WS); } catch(e) { return scheduleWS(); }
   ws.onopen = () => {
     wsOK = true; openAt = Date.now(); setStatus();
-    if (!loaded) fetchHistory();          /* 初回だけ履歴取得 */
+    fetchHistory();                        /* 接続直後に取りこぼしを補完 */
   };
   ws.onmessage = e => {
     try {
       ingest([JSON.parse(e.data)], true);
-      lastData = new Date();    /* 受信したら必ず更新 */
+      lastData = new Date();
       renderUpd(null);
     } catch(_) {}
   };
   ws.onclose = () => {
     wsOK = false; setStatus();
-    if (Date.now() - openAt > 10000) retry = 0;   /* 10秒以上安定したときだけリセット */
+    if (Date.now() - openAt > 10000) retry = 0;
     scheduleWS();
   };
   ws.onerror = () => { try { ws.close(); } catch(_) {} };
@@ -419,13 +594,15 @@ function scheduleWS(){
 
 /* ---- 起動 ---- */
 setInterval(() => { const r = $('rel'); if (r) r.textContent = rel(+r.dataset.t); }, 1000);
-setInterval(() => { if (!wsOK || !loaded) fetchHistory(); }, 3000);   /* WS不通時のみ3秒ポーリング */
-setInterval(() => { if (wsOK) fetchHistory(); }, 30000);               /* WS接続中の取りこぼし補完 */
-document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchHistory(); });
+/* WebSocketが無音で止まっても追従できるよう、常に5秒ごとに確認 */
+setInterval(() => { if (!document.hidden) fetchHistory(); }, 5000);
+setInterval(() => { if (wxOn && !document.hidden) refreshWx(); }, 300000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { fetchHistory(); refreshWx(); } });
 window.addEventListener('resize', () => map.invalidateSize());
 window.addEventListener('orientationchange', () => setTimeout(() => map.invalidateSize(), 300));
 document.addEventListener('click', initAudio, {once:true});
 render(false);
+loadGeo();
 fetchHistory();
 connectWS();
 })();
