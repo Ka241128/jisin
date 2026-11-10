@@ -78,15 +78,10 @@ button.on{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.5);color
 .pulse{animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 
-/* 強震モニタ小窓 */
-#kmoni{position:absolute;z-index:900;top:14px;right:60px;width:360px;height:430px;background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.6);display:flex;flex-direction:column}
-#kmoni[hidden]{display:none}
-#kmoni .kh{display:flex;align-items:center;gap:10px;padding:6px 10px;font-size:12px}
-#kmoni .kh b{flex:1}
-#kmoni .kh a{color:var(--acc);font-size:11px}
-#kmoni .kh button{min-height:28px;padding:2px 9px}
-#kmoni .kn{font-size:10px;color:var(--sub);padding:0 10px 5px}
-#kframe{flex:1;border:0;background:#fff}
+.tabs{display:flex;gap:6px;padding:0 14px 8px}
+.tabs button{flex:1;font-size:13px;font-weight:800}
+#panel.wxmode .main,#panel.wxmode .hist,#panel.wxmode .legend,#panel.wxmode .eqonly{display:none}
+#panel.wxmode .wx{max-height:none;flex:1;font-size:13px}
 
 @media(max-width:600px){
  #panel{top:auto;bottom:0;left:0;right:0;width:auto;max-width:none;height:46dvh;max-height:none;border-radius:20px 20px 0 0;border-bottom:none;padding-bottom:env(safe-area-inset-bottom,0);transition:height .25s ease}
@@ -99,18 +94,12 @@ button.on{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.5);color
  .m.big b{font-size:28px}
  .legend{padding-bottom:6px}
  .leaflet-control-attribution{margin-bottom:0}
- #kmoni{top:calc(10px + env(safe-area-inset-top,0));left:10px;right:56px;width:auto;height:38dvh}
 }
 @media(max-width:600px) and (max-height:520px){ #panel{height:70dvh} }
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div id="kmoni" hidden>
- <div class="kh"><b>リアルタイム震度(Yahoo!)</b><a href="https://typhoon.yahoo.co.jp/weather/jp/earthquake/kyoshin/" target="_blank" rel="noopener">別タブで開く</a><button id="kmoniX">✕</button></div>
- <div class="kn">表示されない場合は「別タブで開く」から見てください</div>
- <iframe id="kframe" title="リアルタイム震度" referrerpolicy="no-referrer"></iframe>
-</div>
 <div id="panel">
  <div id="grip"><i></i></div>
  <div class="head" id="head">
@@ -118,15 +107,15 @@ button.on{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.5);color
   <div id="status" class="status">接続中</div>
   <button id="btnMin" aria-label="開閉">－</button>
  </div>
+ <div class="tabs"><button id="tabEq" class="on">🌐 地震</button><button id="tabWx">🌀 気象</button></div>
  <div class="upd" id="upd">🕒 最終更新 <b>--:--:--</b></div>
  <div class="tools">
-  <button id="btnFollow" class="on">自動追従</button>
-  <button id="btnSound">🔇 音</button>
+  <button id="btnFollow" class="on eqonly">自動追従</button>
+  <button id="btnSound" class="eqonly">🔇 音</button>
   <button id="btnJapan">全国</button>
   <button id="btnReload">更新</button>
-  <button id="btnArea" class="on">震度塗り</button>
-  <button id="btnWx">気象</button>
-  <button id="btnKmoni">リアルタイム震度</button>
+  <button id="btnArea" class="on eqonly">震度塗り</button>
+  <button id="btnKmoni" class="eqonly">リアルタイム震度 ↗</button>
  </div>
  <div class="main" id="main"><div class="msg">地震情報を取得しています…</div></div>
  <div class="wx" id="wx" hidden></div>
@@ -213,7 +202,7 @@ function tipFor(nm){
 function restyleAreas(eq){
   if (!geoLayer) return;
   curPM = {};
-  if (areaOn && eq && !eq.eew && eq.prefs) Object.keys(eq.prefs).forEach(k => { curPM[norm(k)] = eq.prefs[k]; });
+  if (areaOn && !wxOn && eq && !eq.eew && eq.prefs) Object.keys(eq.prefs).forEach(k => { curPM[norm(k)] = eq.prefs[k]; });
   geoLayer.setStyle(f => {
     const n = norm(f.properties.nam_ja), s = curPM[n], w = wxOn ? warn[n] : null;
     const st = {color:'rgba(255,255,255,.28)', weight:.7, fillColor:'#000', fillOpacity:0, opacity:1};
@@ -302,7 +291,7 @@ function ingest(arr, realtime, poll){
   let move = false;
   if (newest && follow) { selected = newest.key; move = true; }
   if (!events.some(e => e.key === selected)) { selected = events[0] && events[0].key; move = true; }
-  if (newest && newest.eew && newest.lat) beep();
+  if (newest && newest.eew && newest.lat) { beep(); if (wxOn) setMode('eq'); }
   render(move);
 }
 
@@ -356,7 +345,7 @@ function drawMap(eq, moveMap){
   const live = isLive(eq);
   const svg = `<svg width="30" height="30" viewBox="0 0 24 24" stroke="#ff2d6f" stroke-width="4" stroke-linecap="round" style="filter:drop-shadow(0 0 6px #ff2d6f)" class="${live?'pulse':''}"><line x1="4" y1="4" x2="20" y2="20"/><line x1="20" y1="4" x2="4" y2="20"/></svg>`;
   L.marker([eq.lat, eq.lng], {icon:L.divIcon({className:'', html:svg, iconSize:[30,30], iconAnchor:[15,15]}), interactive:false, zIndexOffset:1000}).addTo(layer);
-  if (moveMap) focusOn(eq.lat, eq.lng);
+  if (moveMap && !wxOn) focusOn(eq.lat, eq.lng);
   if (live) {
     const pw = L.circle([eq.lat, eq.lng], {radius:1, color:'#22d3ee', weight:2, fill:false, interactive:false}).addTo(layer);
     const sw = L.circle([eq.lat, eq.lng], {radius:1, color:'#ff2d6f', weight:2, fillColor:'#ff2d6f', fillOpacity:.15, interactive:false}).addTo(layer);
@@ -394,6 +383,29 @@ function posOf(o){
   return numPair(o && o.position && o.position.deg) || numPair(o && o.position) ||
          numPair(o && o.center && o.center.deg) || numPair(o && o.center) || null;
 }
+function kmOf(n){
+  if (n == null) return 0;
+  if (typeof n === 'number') return n;
+  if (Array.isArray(n)) return n.reduce((m,v) => Math.max(m, kmOf(v)), 0);
+  if (typeof n === 'object') {
+    if ('km' in n) return +n.km || 0;
+    if ('radius' in n) return kmOf(n.radius);
+    return Object.keys(n).reduce((m,k) => Math.max(m, typeof n[k] === 'object' ? kmOf(n[k]) : 0), 0);
+  }
+  return 0;
+}
+/* 予報円(pc)・暴風域(storm)・強風域(gale)・暴風警戒域(sw) の半径km */
+function circles(o){
+  const r = {pc:0, storm:0, gale:0, sw:0};
+  Object.keys(o||{}).forEach(k => {
+    const l = k.toLowerCase();
+    if (l.includes('probab')) r.pc = kmOf(o[k]);
+    else if (l.includes('storm') && l.includes('warn')) r.sw = kmOf(o[k]);
+    else if (l.includes('gale')) r.gale = kmOf(o[k]);
+    else if (l.includes('storm')) r.storm = kmOf(o[k]);
+  });
+  return r;
+}
 async function loadTyphoon(){
   const list = await getJSON(JMA + 'typhoon/data/targetTc.json');
   const out = [];
@@ -408,10 +420,10 @@ async function loadTyphoon(){
         const part = (o.part && (o.part.jp || o.part.ja)) || '';
         const p = posOf(o); if (!p) return;
         if (/実況|現在/.test(part) || (!ty.now && !/予報|予想/.test(part))) {
-          ty.now = p;
+          ty.now = Object.assign({p}, circles(o)); if (!ty.now.storm) ty.now.storm = ty.now.sw;
           if (o.intensity && o.intensity.jp) ty.intensity = o.intensity.jp;
           if (o.pressure != null) ty.pressure = o.pressure;
-        } else ty.fc.push(p);
+        } else ty.fc.push(Object.assign({p}, circles(o)));
       });
     } catch(e) {}
     if (!ty.num && /\d{2}$/.test(id)) ty.num = String(+id.slice(-2));
@@ -435,15 +447,63 @@ async function loadWarn(){
   })));
   return per;
 }
+function hull(pts){
+  pts = pts.slice().sort((a,b) => a[1]-b[1] || a[0]-b[0]);
+  const cr = (o,a,b) => (a[1]-o[1])*(b[0]-o[0]) - (a[0]-o[0])*(b[1]-o[1]);
+  const lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length-2], lo[lo.length-1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length-1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length-2], up[up.length-1], p) <= 0) up.pop(); up.push(p); }
+  lo.pop(); up.pop(); return lo.concat(up);
+}
+function ring(p, km){
+  const out = [], dl = km*1000/111320, dg = dl/Math.cos(p[0]*Math.PI/180);
+  for (let i = 0; i < 48; i++) { const a = i/48*2*Math.PI; out.push([p[0]+dl*Math.sin(a), p[1]+dg*Math.cos(a)]); }
+  return out;
+}
+/* 気象庁風: 実況=暴風域(赤)・強風域(黄) / 予報=予報円(白実線)+暴風警戒域(赤破線) */
 function drawTyphoon(){
   wxLayer.clearLayers();
   if (!wxOn) return;
   tyList.forEach(t => {
-    if (t.now && t.fc.length) L.polyline([t.now, ...t.fc], {color:'#22d3ee', weight:2, dashArray:'6 6', interactive:false}).addTo(wxLayer);
-    t.fc.forEach(p => L.circleMarker(p, {radius:4, color:'#22d3ee', weight:2, fillColor:'#07080d', fillOpacity:1, interactive:false}).addTo(wxLayer));
-    if (t.now) L.marker(t.now, {icon:L.divIcon({className:'', html:'<div class="ty">🌀</div>', iconSize:[26,26], iconAnchor:[13,13]})})
-      .bindTooltip(`台風${t.num}号 ${t.name||''}`).addTo(wxLayer);
+    const now = t.now, fc = t.fc, chain = (now ? [now] : []).concat(fc);
+    const sw = [];
+    if (now && now.storm) sw.push({p:now.p, r:now.storm});
+    fc.forEach(f => { if (f.sw) sw.push({p:f.p, r:f.sw}); });
+    const swStyle = {color:'#ff3b3b', weight:2, dashArray:'7 5', fillColor:'#ff3b3b', fillOpacity:.07, interactive:false};
+    if (sw.length === 1) L.polygon(ring(sw[0].p, sw[0].r), swStyle).addTo(wxLayer);
+    for (let i = 0; i+1 < sw.length; i++)
+      L.polygon(hull(ring(sw[i].p, sw[i].r).concat(ring(sw[i+1].p, sw[i+1].r))), swStyle).addTo(wxLayer);
+    if (chain.length > 1) L.polyline(chain.map(c => c.p), {color:'#fff', weight:1.5, interactive:false}).addTo(wxLayer);
+    fc.forEach(f => {
+      if (f.pc) L.circle(f.p, {radius:f.pc*1000, color:'#fff', weight:1.8, fill:false, interactive:false}).addTo(wxLayer);
+      L.circleMarker(f.p, {radius:2.5, color:'#fff', weight:1, fillColor:'#fff', fillOpacity:1, interactive:false}).addTo(wxLayer);
+    });
+    if (now) {
+      if (now.gale) L.circle(now.p, {radius:now.gale*1000, color:'#ffd23a', weight:2, fillColor:'#ffd23a', fillOpacity:.08, interactive:false}).addTo(wxLayer);
+      if (now.storm) L.circle(now.p, {radius:now.storm*1000, color:'#ff3b3b', weight:2, fillColor:'#ff3b3b', fillOpacity:.3, interactive:false}).addTo(wxLayer);
+      L.marker(now.p, {icon:L.divIcon({className:'', html:'<div class="ty">🌀</div>', iconSize:[26,26], iconAnchor:[13,13]})})
+        .bindTooltip(`台風${t.num}号 ${t.name||''}`).addTo(wxLayer);
+    }
   });
+}
+let fitPending = false;
+function fitWx(){
+  const pts = [];
+  tyList.forEach(t => { if (t.now) pts.push(t.now.p); t.fc.forEach(f => pts.push(f.p)); });
+  const opt = {maxZoom:7, paddingTopLeft:[isMobile()?20:350, 20], paddingBottomRight:[20, isMobile()?panel.offsetHeight+10:20]};
+  if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(.3), opt);
+  else map.setView([37.5,137.5], isMobile() ? 4 : 5);
+}
+/* 画面切替: 地震 ⇄ 気象 */
+function setMode(m){
+  const w = m === 'wx';
+  if (w === wxOn) return;
+  wxOn = w;
+  panel.classList.toggle('wxmode', w);
+  $('tabEq').classList.toggle('on', !w);
+  $('tabWx').classList.toggle('on', w);
+  if (w) { map.removeLayer(layer); wxLayer.addTo(map); fitPending = true; renderWx(); drawTyphoon(); restyleAreas(null); refreshWx(); }
+  else { wxLayer.clearLayers(); map.removeLayer(wxLayer); layer.addTo(map); renderWx(); render(true); }
 }
 function renderWx(){
   const box = $('wx');
@@ -471,7 +531,8 @@ async function refreshWx(){
   else wxErr = String((a.reason && a.reason.message) || 'ネットワーク/CORS');
   wxBusy = false;
   renderWx(); drawTyphoon();
-  restyleAreas(events.find(e => e.key === selected));
+  restyleAreas(wxOn ? null : events.find(e => e.key === selected));
+  if (fitPending && wxOn) { fitPending = false; fitWx(); }
 }
 
 /* ---- 操作 ---- */
@@ -484,21 +545,12 @@ $('btnSound').onclick = function(){
   sound = !sound; this.classList.toggle('on', sound); this.textContent = sound ? '🔔 音' : '🔇 音';
   if (sound) { initAudio(); beep(); }
 };
-$('btnJapan').onclick = () => map.setView([37.5,137.5], isMobile() ? 4 : 5);
+$('btnJapan').onclick = () => { if (wxOn) fitWx(); else map.setView([37.5,137.5], isMobile() ? 4 : 5); };
 $('btnReload').onclick = () => { fetchHistory(); refreshWx(); };
 $('btnArea').onclick = function(){ areaOn = !areaOn; this.classList.toggle('on', areaOn); render(false); };
-$('btnWx').onclick = function(){
-  wxOn = !wxOn; this.classList.toggle('on', wxOn);
-  renderWx(); drawTyphoon();
-  restyleAreas(events.find(e => e.key === selected));
-  if (wxOn) refreshWx();
-};
-$('btnKmoni').onclick = function(){
-  const w = $('kmoni'), show = w.hidden;
-  w.hidden = !show; this.classList.toggle('on', show);
-  if (show && !$('kframe').src) $('kframe').src = 'https://typhoon.yahoo.co.jp/weather/jp/earthquake/kyoshin/';
-};
-$('kmoniX').onclick = () => { $('kmoni').hidden = true; $('btnKmoni').classList.remove('on'); };
+$('tabEq').onclick = () => setMode('eq');
+$('tabWx').onclick = () => setMode('wx');
+$('btnKmoni').onclick = () => window.open('https://typhoon.yahoo.co.jp/weather/jp/earthquake/kyoshin/', '_blank', 'noopener');
 
 /* シート開閉(スマホ): つまみ/ヘッダーをスワイプ or タップ */
 const panel = $('panel'), btnMin = $('btnMin');
